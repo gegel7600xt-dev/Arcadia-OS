@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Arcadia OS — Linux + Game UI</title>
+<style>
+:root{
+  --bg:#0b0f14;
+  --panel:#0f1620;
+  --panel-2:#121a24;
+  --text:#e6eef8;
+  --muted:#9fb0c7;
+  --accent:#6be675;
+  --accent-2:#5bc0ff;
+  --danger:#ff6b6b;
+  --warning:#ffd166;
+  --ok:#6be675;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+  --radius:14px;
+  --glass: rgba(255,255,255,.06);
+  --grid: rgba(255,255,255,.04);
+  --fps: 60;
+  --z-dock: 5;
+  --z-window: 10;
+  --z-menu: 20;
+  --z-toast: 50;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+a{color:var(--accent-2);text-decoration:none}
+a:hover{text-decoration:underline}
+
+#desktop{
+  position:fixed; inset:0;
+  background:
+    radial-gradient(1200px 700px at 80% -10%, #0f1b2b 30%, transparent 70%),
+    radial-gradient(900px 600px at 10% 110%, #0b1626 20%, transparent 70%),
+    linear-gradient( to bottom right, #0a0f17, #0b1220);
+  overflow:hidden;
+}
+#grid{
+  position:absolute; inset:0;
+  background-image:
+   linear-gradient(var(--grid) 1px, transparent 1px),
+   linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px;
+  pointer-events:none;
+}
+
+/* Top bar */
+#topbar{
+  position:absolute; left:12px; right:12px; top:12px; height:44px;
+  background:color-mix(in srgb, var(--panel), black 6%);
+  backdrop-filter: blur(8px);
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;
+  display:flex; align-items:center; padding:0 10px; gap:8px;
+  box-shadow: var(--shadow);
+}
+#brand{display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:10px; cursor:pointer}
+#brand:hover{background:rgba(255,255,255,.05)}
+.logo{
+  width:24px; height:24px; display:grid; place-items:center; border-radius:6px;
+  background: conic-gradient(from 0deg,#58f 0 25%, #6e7 0 50%, #f86 0 75%, #fc6 0 100%);
+  -webkit-mask: radial-gradient(circle at 30% 30%, transparent 8px, black 9px) top left,
+               radial-gradient(circle at 70% 70%, transparent 8px, black 9px) bottom right;
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+#search{
+  flex:1; display:flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,.06); border-radius:10px; padding:8px 10px;
+  border:1px solid rgba(255,255,255,.08)
+}
+#search input{
+  flex:1; background:transparent; outline:none; border:none; color:var(--text)
+}
+#clock{padding:6px 10px; border-radius:10px; color:var(--muted)}
+#sysbtns{display:flex; gap:6px}
+.chip{background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:6px 10px; cursor:pointer}
+.chip:hover{background:rgba(255,255,255,.1)}
+
+/* Dock */
+#dock{
+  position:absolute; left:50%; transform:translateX(-50%);
+  bottom:14px; height:72px; display:flex; gap:12px; padding:12px 14px;
+  background:color-mix(in srgb, var(--panel), black 6%); border:1px solid rgba(255,255,255,.08);
+  border-radius:18px; box-shadow: var(--shadow); z-index:var(--z-dock);
+  backdrop-filter: blur(8px);
+}
+.icon{
+  width:48px; height:48px; border-radius:12px; display:grid; place-items:center;
+  background:linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.1); cursor:pointer; transition:.15s transform;
+}
+.icon:hover{transform:translateY(-3px)}
+.icon svg{width:26px; height:26px}
+
+/* Start menu */
+#start{
+  position:absolute; left:14px; bottom:96px; width:380px; max-height:70vh;
+  background:var(--panel); border:1px solid rgba(255,255,255,.1);
+  border-radius:16px; box-shadow: var(--shadow); display:none; flex-direction:column; overflow:hidden; z-index:var(--z-menu)
+}
+#start header{padding:10px 12px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,.08)}
+#start .apps{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:12px}
+#start .apps .tile{
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:12px; min-height:86px;
+  display:flex; gap:8px; cursor:pointer; align-items:center
+}
+#start .apps .tile:hover{background:rgba(255,255,255,.1)}
+.tile .label{font-weight:600}
+
+/* Window */
+.window{
+  position:absolute; min-width:320px; min-height:220px; max-width:90vw; max-height:85vh;
+  background:var(--panel-2); border:1px solid rgba(255,255,255,.1);
+  border-radius:16px; display:flex; flex-direction:column; box-shadow: var(--shadow); overflow:hidden;
+}
+.w-title{
+  height:42px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 10px;
+  background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+  cursor:grab; user-select:none
+}
+.w-title .left{display:flex; align-items:center; gap:8px}
+.w-title .dots{display:flex; gap:8px}
+.dot{width:12px; height:12px; border-radius:50%}
+.dot.red{background:#ff5f57}
+.dot.yellow{background:#febc2e}
+.dot.green{background:#28c840}
+.w-body{flex:1; display:flex; min-height:0; background:rgba(0,0,0,.15)}
+.w-content{flex:1; padding:12px; overflow:auto}
+.w-status{height:30px; display:flex; align-items:center; justify-content:space-between; padding:0 10px; color:var(--muted); border-top:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.02)}
+.resizer{position:absolute; right:0; bottom:0; width:16px; height:16px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,.2) 50%)}
+
+/* Apps */
+.term{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; color:#d6ffe0}
+.term .line{white-space:pre-wrap}
+.term .prompt{color:#94f1a8}
+.term .error{color:var(--danger)}
+.term .ok{color:var(--ok)}
+.term input{width:100%; background:transparent; border:none; outline:none; color:inherit; font:inherit}
+.neofetch{display:grid; grid-template-columns:auto 1fr; gap:10px}
+.neofetch pre{margin:0}
+
+.files{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); gap:10px}
+.file{border:1px dashed rgba(255,255,255,.15); border-radius:10px; padding:10px; text-align:center; cursor:pointer}
+.file:hover{background:rgba(255,255,255,.06)}
+
+.store-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:12px}
+.card{background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:8px}
+.btn{border:none; background:var(--accent); color:#03230a; font-weight:700; padding:8px 10px; border-radius:10px; cursor:pointer}
+.btn.ghost{background:transparent; color:var(--text); border:1px solid rgba(255,255,255,.15)}
+.btn.warn{background:var(--warning); color:#1d1400}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+
+/* Game canvas */
+#snakeCanvas{background:#0a0e14; border:1px solid rgba(255,255,255,.12); border-radius:10px; width:100%; aspect-ratio:16/10}
+.badge{display:inline-flex; gap:6px; align-items:center; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.1); color:var(--muted)}
+
+/* Toasts */
+#toasts{position:absolute; right:16px; bottom:100px; display:grid; gap:10px; z-index:var(--z-toast)}
+.toast{background:var(--panel); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:12px 14px; box-shadow:var(--shadow); display:flex; align-items:flex-start; gap:10px; max-width:360px; animation:slideIn .2s ease}
+.toast .title{font-weight:700}
+.toast.ok{border-left:4px solid var(--ok)}
+.toast.warn{border-left:4px solid var(--warning)}
+.toast.err{border-left:4px solid var(--danger)}
+@keyframes slideIn{from{transform:translateY(8px); opacity:0} to{transform:translateY(0); opacity:1}}
+
+/* Tiling outline */
+.tiling .window{transition:transform .2s ease, width .2s ease, height .2s ease}
+
+/* Responsive */
+@media (max-width: 820px){
+  #start{left:50%; transform:translateX(-50%)}
+  .window{max-width:96vw; max-height:78vh}
+}
+</style>
+</head>
+<body>
+<div id="desktop" tabindex="0" aria-label="Área de trabalho Arcadia OS">
+  <div id="grid"></div>
+  <div id="topbar" role="toolbar">
+    <div id="brand" title="Abrir Menu">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <div style="font-weight:800">Arcadia OS</div>
+        <div style="font-size:12px; color:var(--muted)">Linux-like • Gamer Mode</div>
+      </div>
+    </div>
+    <div id="search" style="flex:1">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#9fb0c7" stroke-width="2"/><path d="M20 20L16 16" stroke="#9fb0c7" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="globalSearch" placeholder="Buscar apps, arquivos e comandos (Ctrl + Space)..." />
+    </div>
+    <div class="chip" id="tilingToggle" title="Alternar Tiling (Win+T)">Tiling</div>
+    <div class="chip" id="themeToggle" title="Tema (Win+L)">Tema</div>
+    <div id="clock" aria-live="polite">00:00</div>
+  </div>
+
+  <!-- Start Menu -->
+  <div id="start" aria-modal="true" aria-hidden="true">
+    <header>
+      <div style="font-weight:800">Menu Arcadia</div>
+      <div class="row">
+        <span class="badge">Atalhos: Win abrir/fechar • Win+Enter Terminal • Win+G Game Hub</span>
+      </div>
+    </header>
+    <div class="apps">
+      <div class="tile" data-app="terminal">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path d="M4 4h16v16H4z" fill="#0a0e14" stroke="#5bc0ff"/><path d="M7 8l3 3-3 3" stroke="#6be675" stroke-width="2" fill="none"/><path d="M12 14h5" stroke="#9fb0c7" stroke-width="2"/></svg>
+        <div><div class="label">Terminal</div><div class="muted">bash • zsh-ish</div></div>
+      </div>
+      <div class="tile" data-app="files">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path d="M3 7h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#0a0e14" stroke="#ffd166"/></svg>
+        <div><div class="label">Arquivos</div><div class="muted">/home/arcadia</div></div>
+      </div>
+      <div class="tile" data-app="store">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path d="M5 7h14l-1 12H6z" fill="#0a0e14" stroke="#6be675"/><path d="M8 7a4 4 0 0 1 8 0" stroke="#5bc0ff" fill="none"/></svg>
+        <div><div class="label">Arcade (Pacotes)</div><div class="muted">Instale jogos e apps</div></div>
+      </div>
+      <div class="tile" data-app="games">
+        <svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="5" width="18" height="12" rx="2" fill="#0a0e14" stroke="#5bc0ff"/><circle cx="9" cy="11" r="2" fill="#6be675"/><circle cx="15" cy="11" r="2" fill="#ff6b6b"/></svg>
+        <div><div class="label">Game Hub</div><div class="muted">Snake incluído 🐍</div></div>
+      </div>
+      <div class="tile" data-app="about">
+        <svg viewBox="0 0 24 24" width="28" height="28"><circle cx="12" cy="12" r="9" fill="#0a0e14" stroke="#9fb0c7"/><path d="M12 8v.01M11 11h2v5h-2z" stroke="#ffd166"/></svg>
+        <div><div class="label">Sobre</div><div class="muted">Arcadia OS</div></div>
+      </div>
+      <div class="tile" data-app="notes">
+        <svg viewBox="0 0 24 24" width="28" height="28"><rect x="4" y="4" width="16" height="16" rx="2" fill="#0a0e14" stroke="#6be675"/><path d="M7 8h10M7 12h8M7 16h6" stroke="#9fb0c7"/></svg>
+        <div><div class="label">Notas</div><div class="muted">Markdown básico</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dock -->
+  <div id="dock" role="navigation" aria-label="Dock">
+    <div class="icon" data-app="terminal" title="Terminal (Win+Enter)">
+      <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="#0a0e14" stroke="#5bc0ff"/><path d="M7 8l3 3-3 3" stroke="#6be675" stroke-width="2" fill="none"/><path d="M12 14h5" stroke="#9fb0c7" stroke-width="2"/></svg>
+    </div>
+    <div class="icon" data-app="files" title="Arquivos">
+      <svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#0a0e14" stroke="#ffd166"/></svg>
+    </div>
+    <div class="icon" data-app="games" title="Game Hub (Win+G)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2" fill="#0a0e14" stroke="#5bc0ff"/><circle cx="9" cy="11" r="2" fill="#6be675"/><circle cx="15" cy="11" r="2" fill="#ff6b6b"/></svg>
+    </div>
+    <div class="icon" data-app="store" title="Arcade (Pacotes)">
+      <svg viewBox="0 0 24 24"><path d="M5 7h14l-1 12H6z" fill="#0a0e14" stroke="#6be675"/><path d="M8 7a4 4 0 0 1 8 0" stroke="#5bc0ff" fill="none"/></svg>
+    </div>
+    <div class="icon" data-app="notes" title="Notas">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="#0a0e14" stroke="#6be675"/><path d="M7 8h10M7 12h8M7 16h6" stroke="#9fb0c7"/></svg>
+    </div>
+    <div class="icon" data-app="about" title="Sobre">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#0a0e14" stroke="#9fb0c7"/><path d="M12 8v.01M11 11h2v5h-2z" stroke="#ffd166"/></svg>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+</div>
+
+<script>
+/* ========== core window manager ========== */
+const desktop = document.getElementById('desktop');
+const startMenu = document.getElementById('start');
+const brandBtn = document.getElementById('brand');
+const dock = document.getElementById('dock');
+const toasts = document.getElementById('toasts');
+const clock = document.getElementById('clock');
+const tilingToggle = document.getElementById('tilingToggle');
+const themeToggle = document.getElementById('themeToggle');
+const globalSearch = document.getElementById('globalSearch');
+
+let Z = 100;
+let windows = [];
+let tiling = false;
+let dark = true;
+
+function nowClock(){
+  const d = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  clock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+setInterval(nowClock, 1000); nowClock();
+
+function toast(msg, type='ok', timeout=3000){
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<div>
+    <div class="title">${type==='ok'?'Sucesso':type==='warn'?'Atenção':'Erro'}</div>
+    <div>${msg}</div>
+  </div>`;
+  toasts.appendChild(el);
+  setTimeout(()=>{ el.remove(); }, timeout);
+}
+
+function toggleStart(force){
+  const show = force ?? (startMenu.style.display!=='flex');
+  startMenu.style.display = show ? 'flex' : 'none';
+  startMenu.setAttribute('aria-hidden', String(!show));
+}
+
+brandBtn.addEventListener('click', ()=>toggleStart());
+desktop.addEventListener('click', (e)=>{
+  if(!startMenu.contains(e.target) && !brandBtn.contains(e.target)) toggleStart(false);
+});
+
+/* keyboard shortcuts */
+document.addEventListener('keydown', (e)=>{
+  // Ctrl+Space or Win key opens search/start
+  if((e.ctrlKey && e.code==='Space') || e.code==='MetaLeft' || e.code==='MetaRight'){
+    e.preventDefault();
+    globalSearch.focus();
+    toggleStart(true);
+  }
+  if(e.code==='Enter' && (e.metaKey||e.ctrlKey)){ openApp('terminal'); }
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='g'){ openApp('games'); }
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='t'){ toggleTiling(); }
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='l'){ toggleTheme(); }
+});
+
+/* search: quick launch */
+globalSearch.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter'){
+    const q = e.target.value.trim().toLowerCase();
+    if(!q) return;
+    const map = {terminal:'terminal', bash:'terminal', cmd:'terminal', arquivos:'files', files:'files', jogo:'games', games:'games', arcade:'store', pacotes:'store', notas:'notes', sobre:'about', snake:'games'};
+    let target = map[q] || (q.includes('snake')?'games':null);
+    if(target){ openApp(target); toggleStart(false); e.target.value=''; }
+    else toast(`Nada encontrado para "${q}". Experimente: terminal, files, games, store.`, 'warn', 3500);
+  }
+});
+
+/* tiling + theme */
+tilingToggle.addEventListener('click', toggleTiling);
+function toggleTiling(){
+  tiling = !tiling;
+  desktop.classList.toggle('tiling', tiling);
+  layoutWindows();
+  toast(tiling? 'Tiling ativado (Win+T).' : 'Tiling desativado.', 'ok');
+}
+
+themeToggle.addEventListener('click', toggleTheme);
+function toggleTheme(){
+  dark = !dark;
+  if(dark){
+    document.documentElement.style.setProperty('--bg','#0b0f14');
+    document.documentElement.style.setProperty('--panel','#0f1620');
+    document.documentElement.style.setProperty('--panel-2','#121a24');
+    document.documentElement.style.setProperty('--text','#e6eef8');
+  }else{
+    document.documentElement.style.setProperty('--bg','#eaf2ff');
+    document.documentElement.style.setProperty('--panel','#ffffffcc');
+    document.documentElement.style.setProperty('--panel-2','#ffffffee');
+    document.documentElement.style.setProperty('--text','#0a0e14');
+  }
+  toast(dark?'Tema Dark.':'Tema Light.','ok');
+}
+
+function layoutWindows(){
+  if(!tiling || windows.length===0) return;
+  // simple dynamic tiling: 1 = full, 2 = vertical split, 3+ = grid
+  const area = desktop.getBoundingClientRect();
+  const margin = 16, top = 70, bottom = 110;
+  const W = area.width - margin*2, H = area.height - (top+bottom);
+  const n = windows.length;
+  windows.forEach((w,i)=>{
+    const el = w.el;
+    if(n===1){
+      setBounds(el, margin, top, W, H);
+    }else if(n===2){
+      const half = Math.floor(W/2)-8;
+      setBounds(el, margin + i*(half+16), top, half, H);
+    }else{
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n/cols);
+      const cw = Math.floor((W - (cols-1)*16)/cols);
+      const ch = Math.floor((H - (rows-1)*16)/rows);
+      const r = Math.floor(i/cols), c = i%cols;
+      setBounds(el, margin + c*(cw+16), top + r*(ch+16), cw, ch);
+    }
+  });
+}
+
+function setBounds(el, x,y,w,h){
+  el.style.left = x+'px';
+  el.style.top = y+'px';
+  el.style.width = w+'px';
+  el.style.height = h+'px';
+}
+
+/* window factory */
+let idSeq = 1;
+function makeWindow({title, icon, content, width=520, height=360, x=120, y=100}){
+  const el = document.createElement('div');
+  el.className = 'window';
+  el.style.left = x+'px'; el.style.top = y+'px';
+  el.style.width = width+'px'; el.style.height = height+'px';
+  el.dataset.id = idSeq++;
+
+  el.innerHTML = `
+    <div class="w-title">
+      <div class="left">
+        <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+        <div style="font-weight:700; letter-spacing:.3px">${icon||''} ${title}</div>
+      </div>
+      <div class="row">
+        <button class="btn ghost btn-min" title="Minimizar">_</button>
+        <button class="btn ghost btn-max" title="Maximizar">◻</button>
+        <button class="btn warn btn-close" title="Fechar">×</button>
+      </div>
+    </div>
+    <div class="w-body"><div class="w-content">${content}</div></div>
+    <div class="w-status"><span class="hint">Dê foco para arrastar • Shift: redimensiona</span><span class="coords"></span></div>
+    <div class="resizer" title="Redimensionar"></div>
+  `;
+
+  desktop.appendChild(el);
+
+  const winObj = { el, title };
+  windows.push(winObj);
+  focusWindow(el);
+
+  // dragging / resizing
+  const titleBar = el.querySelector('.w-title');
+  const resizer = el.querySelector('.resizer');
+  const coords = el.querySelector('.coords');
+
+  let dragging=false, resizing=false, ox=0, oy=0, startRect=null;
+  titleBar.addEventListener('mousedown', (e)=>{
+    if(e.target.closest('button')) return;
+    focusWindow(el);
+    dragging = !e.shiftKey; resizing = e.shiftKey;
+    startRect = el.getBoundingClientRect();
+    ox = e.clientX; oy = e.clientY;
+    titleBar.style.cursor = dragging?'grabbing':'nwse-resize';
+    e.preventDefault();
+  });
+  resizer.addEventListener('mousedown', (e)=>{
+    resizing=true; dragging=false; startRect = el.getBoundingClientRect(); ox=e.clientX; oy=e.clientY; e.preventDefault();
+  });
+
+  function onMove(e){
+    if(!dragging && !resizing) return;
+    const dx = e.clientX - ox, dy = e.clientY - oy;
+    if(dragging){
+      el.style.left = (startRect.left + dx) + 'px';
+      el.style.top  = (startRect.top  + dy) + 'px';
+    }else if(resizing){
+      el.style.width  = Math.max(320, startRect.width  + dx) + 'px';
+      el.style.height = Math.max(220, startRect.height + dy) + 'px';
+    }
+    const r = el.getBoundingClientRect();
+    coords.textContent = `${Math.round(r.left)},${Math.round(r.top)} • ${Math.round(r.width)}×${Math.round(r.height)}`;
+  }
+  function onUp(){
+    dragging=false; resizing=false; titleBar.style.cursor='grab'; coords.textContent='';
+    if(tiling) layoutWindows();
+  }
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+
+  // controls
+  el.querySelector('.btn-close').addEventListener('click', ()=>{
+    el.remove(); windows = windows.filter(w=>w.el!==el); layoutWindows();
+  });
+  el.querySelector('.btn-min').addEventListener('click', ()=>{
+    el.style.display='none'; toast(`${title} minimizado.`, 'ok');
+    // unminimize on next open click of same app (handled in openApp)
+  });
+  el.querySelector('.btn-max').addEventListener('click', ()=>{
+    if(el.dataset.max==='1'){
+      el.dataset.max='0'; el.style.left='120px'; el.style.top='100px'; el.style.width=width+'px'; el.style.height=height+'px';
+    }else{
+      el.dataset.max='1'; setBounds(el, 14, 68, desktop.clientWidth-28, desktop.clientHeight-180);
+    }
+  });
+
+  return el;
+}
+
+function focusWindow(el){
+  Z += 1; el.style.zIndex = Z; el.classList.add('focus');
+  windows.forEach(w=>{ if(w.el!==el) w.el.classList.remove('focus') });
+}
+
+/* ========== apps ========== */
+
+const APPS = {
+  terminal(){
+    const content = `
+    <div class="term" role="textbox" aria-label="Terminal">
+      <div class="line">ArcadiaOS <span class="ok">shell</span> — digite <span class="ok">help</span></div>
+      <div id="termOut"></div>
+      <div class="prompt-row"><span class="prompt">arcadia@localhost ~ $ </span><input id="termIn" autofocus autocomplete="off"/></div>
+    </div>`;
+    const w = makeWindow({title:'Terminal', icon:'💻', content, width:700, height:380, x:80, y:120});
+    const termIn = w.querySelector('#termIn');
+    const termOut = w.querySelector('#termOut');
+
+    const fs = {
+      '/': ['home','etc','games','readme.txt'],
+      '/home': ['arcadia','guest'],
+      '/home/arcadia': ['docs','notes.md','save.dat'],
+      '/games': ['snake','readme.md'],
+      '/etc': ['motd']
+    };
+    let cwd = '/home/arcadia';
+
+    function print(html){ const d=document.createElement('div'); d.className='line'; d.innerHTML=html; termOut.appendChild(d); termOut.scrollTop=termOut.scrollHeight; }
+    const help = `comandos: <b>help</b>, <b>ls</b>, <b>cd</b>, <b>pwd</b>, <b>neofetch</b>, <b>pkg install snake</b>, <b>open games</b>`;
+    print(`Dica: ${help}`);
+
+    const commands = {
+      help(){ print(help); },
+      pwd(){ print(cwd); },
+      cd(args){
+        const p = args[0] || '/';
+        let target = p.startsWith('/')? p : (cwd + (cwd.endsWith('/')?'':'/') + p);
+        target = target.replace(/\/+/g,'/').replace(/\/\.\//g,'/').replace(/\/[^/]+\/\.\.\//g,'/');
+        if(fs[target]){ cwd = target; print('ok'); } else { print(`<span class="error">caminho inválido</span>`); }
+      },
+      ls(){
+        const list = fs[cwd] || [];
+        print(list.join('  '));
+      },
+      neofetch(){
+        const ascii = `
+<span style="color:#6be675">
+   ███╗   ██╗
+   ████╗  ██║  Arcadia OS
+   ██╔██╗ ██║  Gamer Mode
+   ██║╚██╗██║  Web Edition
+   ██║ ╚████║  ✦ Linux-like
+   ╚═╝  ╚═══╝
+</span>`;
+        const info = `
+<div class="neofetch">
+<pre>${ascii}</pre>
+<div>
+<b>Kernel:</b> webkit-js 1.0<br/>
+<b>Uptime:</b> ${Math.round(performance.now()/1000)}s<br/>
+<b>Packages:</b> 42 (arcade)<br/>
+<b>Shell:</b> arc-bash 0.1<br/>
+<b>WM:</b> ArcadiaWM (tiling: ${tiling?'on':'off'})<br/>
+<b>Theme:</b> ${dark?'Dark':'Light'}<br/>
+<b>GPU:</b> Canvas 2D<br/>
+</div>
+</div>`;
+        print(info);
+      },
+      pkg(args){
+        if(args[0]==='install' && args[1]==='snake'){
+          print('baixando snake… ✓'); print('<span class="ok">instalado</span>');
+          toast('Snake instalado. Abra o Game Hub!', 'ok');
+        }else{
+          print('<span class="error">uso: pkg install snake</span>');
+        }
+      },
+      open(args){
+        const target = (args[0]||'').toLowerCase();
+        if(target.startsWith('game')) { openApp('games'); print('<span class="ok">Game Hub aberto</span>'); }
+        else if(target==='files'){ openApp('files'); print('<span class="ok">Arquivos aberto</span>'); }
+        else print('<span class="error">app não encontrado</span>');
+      },
+      clear(){ termOut.innerHTML=''; }
+    };
+
+    termIn.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter'){
+        const raw = termIn.value.trim(); termIn.value='';
+        if(!raw) return;
+        print(`<span class="prompt">arcadia@localhost ~ $</span> ${raw}`);
+        const [cmd, ...args] = raw.split(/\s+/);
+        (commands[cmd]||(()=>print('<span class="error">comando inválido</span>')))(args);
+      }
+    });
+  },
+
+  files(){
+    const files = [
+      {name:'README.txt', type:'txt'},
+      {name:'config.json', type:'cfg'},
+      {name:'screenshot.png', type:'img'},
+      {name:'savegame.sav', type:'dat'},
+      {name:'mods/', type:'dir'},
+    ];
+    const content = `
+      <div style="display:flex; gap:10px; margin-bottom:8px">
+        <button class="btn" id="newFile">Novo</button>
+        <button class="btn ghost" id="upload">Upload</button>
+        <span class="badge">/home/arcadia</span>
+      </div>
+      <div class="files" id="fileGrid"></div>
+    `;
+    const w = makeWindow({title:'Arquivos', icon:'📁', content, width:620, height:380, x:300, y:120});
+    const grid = w.querySelector('#fileGrid');
+    function render(){
+      grid.innerHTML = '';
+      files.forEach(f=>{
+        const el = document.createElement('div'); el.className='file'; el.innerHTML = `<div style="font-size:34px">${iconFor(f.type)}</div><div>${f.name}</div>`;
+        el.addEventListener('click', ()=> toast(`${f.name}: ${f.type==='dir'?'pasta':'arquivo'}`, 'ok', 1800));
+        grid.appendChild(el);
+      });
+    }
+    function iconFor(t){
+      if(t==='txt') return '📄';
+      if(t==='cfg') return '🛠️';
+      if(t==='img') return '🖼️';
+      if(t==='dat') return '💾';
+      if(t==='dir') return '📂';
+      return '📦';
+    }
+    render();
+  },
+
+  store(){
+    const content = `
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <div class="row"><span class="badge">Arcade</span><span class="badge">Pacotes curados</span></div>
+        <button class="btn ghost" id="refreshStore">Atualizar</button>
+      </div>
+      <div class="store-grid" id="storeGrid"></div>
+    `;
+    const w = makeWindow({title:'Arcade (Pacotes)', icon:'🛍️', content, width:720, height:420, x:200, y:140});
+    const grid = w.querySelector('#storeGrid');
+    const items = [
+      {name:'Snake', desc:'Clássico 🐍 em canvas', installed:false, action:()=>openApp('games')},
+      {name:'Retro Shader', desc:'CRT & scanlines para jogos', installed:false, action:()=>toast('Shader aplicado (fictício).','ok')},
+      {name:'Dotfiles', desc:'Tema zsh + prompt powerline', installed:false, action:()=>openApp('terminal')},
+      {name:'Screenshot', desc:'Ferramenta de captura', installed:false, action:()=>toast('Captura salva em /home/arcadia.','ok')}
+    ];
+    function render(){
+      grid.innerHTML='';
+      items.forEach(item=>{
+        const card = document.createElement('div'); card.className='card';
+        card.innerHTML = `<div class="row" style="justify-content:space-between">
+          <div><div style="font-weight:800">${item.name}</div><div style="color:var(--muted)">${item.desc}</div></div>
+          <span class="badge">arc</span>
+        </div>
+        <div class="row">
+          <button class="btn">${item.installed?'Abrir':'Instalar'}</button>
+          <button class="btn ghost">Detalhes</button>
+        </div>`;
+        card.querySelector('.btn').addEventListener('click', ()=>{
+          item.installed = true; item.action(); render(); toast(`${item.name} ${item.installed?'instalado':'aberto'}`,'ok');
+        });
+        grid.appendChild(card);
+      });
+    }
+    render();
+  },
+
+  games(){
+    const content = `
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <div class="row"><span class="badge">Game Hub</span><span class="badge">Modo Gamer</span></div>
+        <div class="row"><button class="btn ghost" id="pauseGame">Pausar</button><button class="btn" id="restartGame">Reiniciar</button></div>
+      </div>
+      <canvas id="snakeCanvas" width="800" height="500"></canvas>
+      <div class="row" style="margin-top:8px">
+        <span class="badge" id="scoreBadge">Score: 0</span>
+        <span class="badge">Setas/WSAD para mover • P: pausar</span>
+        <span class="badge">Vel: <select id="speedSel">
+          <option value="8">Lento</option>
+          <option value="12" selected>Médio</option>
+          <option value="18">Rápido</option>
+          <option value="24">Insano</option>
+        </select></span>
+      </div>
+    `;
+    const w = makeWindow({title:'Game Hub — Snake', icon:'🎮', content, width:860, height:560, x:120, y:140});
+    const canvas = w.querySelector('#snakeCanvas'); const ctx = canvas.getContext('2d');
+    const scoreBadge = w.querySelector('#scoreBadge');
+    const speedSel = w.querySelector('#speedSel');
+
+    // Snake game
+    const grid = 25; // px
+    const cellsX = Math.floor(canvas.width/grid);
+    const cellsY = Math.floor(canvas.height/grid);
+    let snake, dir, food, running=true, score=0, speed=12, frame=0;
+
+    function reset(){
+      snake = [{x:5,y:5},{x:4,y:5},{x:3,y:5}];
+      dir = {x:1,y:0}; spawnFood(); score=0; running=true; updateScore();
+    }
+    function spawnFood(){ food = {x:rand(0,cellsX-1), y:rand(0,cellsY-1)}; }
+    function rand(a,b){ return (Math.random()* (b-a+1) | 0) + a; }
+    function updateScore(){ scoreBadge.textContent = `Score: ${score}`; }
+
+    function tick(){
+      requestAnimationFrame(tick);
+      frame++;
+      const throttle = Math.max(1, Math.round(60/ speed));
+      if(frame % throttle !== 0 || !running) return;
+
+      // move
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+      // wrap edges
+      head.x = (head.x + cellsX) % cellsX;
+      head.y = (head.y + cellsY) % cellsY;
+
+      // collision with self
+      if(snake.some((s,i)=> i>0 && s.x===head.x && s.y===head.y)){
+        running=false; toast('Game Over! 🧟', 'err', 3500);
+      }
+      snake.unshift(head);
+      // eat
+      if(head.x===food.x && head.y===food.y){ score+=10; updateScore(); spawnFood(); }
+      else snake.pop();
+
+      // draw
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      // CRT-ish background
+      ctx.fillStyle='#0a0e14'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='rgba(255,255,255,0.02)'; for(let y=0;y<canvas.height;y+=2){ ctx.fillRect(0,y,canvas.width,1); }
+      // food
+      ctx.fillStyle='#ffd166'; ctx.fillRect(food.x*grid, food.y*grid, grid, grid);
+      // snake
+      for(let i=0;i<snake.length;i++){
+        const s = snake[i];
+        const g = ctx.createLinearGradient(0,0,0,grid);
+        g.addColorStop(0, i===0?'#6be675':'#5bc0ff');
+        g.addColorStop(1, '#1b2a3a');
+        ctx.fillStyle=g;
+        ctx.fillRect(s.x*grid, s.y*grid, grid-2, grid-2);
+      }
+    }
+    reset(); tick();
+
+    document.addEventListener('keydown', onKey);
+    function onKey(e){
+      const k = e.key.toLowerCase();
+      if(k==='p'){ running=!running; toast(running?'Continuar':'Pausado','warn',1200); }
+      if(['arrowup','w'].includes(k) && dir.y!==1){ dir={x:0,y:-1}; }
+      if(['arrowdown','s'].includes(k) && dir.y!==-1){ dir={x:0,y:1}; }
+      if(['arrowleft','a'].includes(k) && dir.x!==1){ dir={x:-1,y:0}; }
+      if(['arrowright','d'].includes(k) && dir.x!==-1){ dir={x:1,y:0}; }
+    }
+    speedSel.addEventListener('change', ()=>{ speed = Number(speedSel.value); });
+    w.querySelector('#pauseGame').addEventListener('click', ()=>{ running=!running; });
+    w.querySelector('#restartGame').addEventListener('click', ()=>{ reset(); });
+
+  },
+
+  notes(){
+    const content = `
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="saveNote">Salvar</button>
+        <button class="btn ghost" id="clearNote">Limpar</button>
+        <span class="badge">Markdown básico: **negrito**, _itálico_, \`código\`</span>
+      </div>
+      <div class="row" style="gap:12px">
+        <textarea id="noteIn" style="flex:1; min-height:220px; width:50%; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); border-radius:12px; color:var(--text); padding:10px"></textarea>
+        <div id="noteOut" style="flex:1; min-height:220px; width:50%; border:1px dashed rgba(255,255,255,.15); border-radius:12px; padding:10px"></div>
+      </div>
+    `;
+    const w = makeWindow({title:'Notas', icon:'📝', content, width:760, height:420, x:380, y:160});
+    const noteIn = w.querySelector('#noteIn');
+    const noteOut = w.querySelector('#noteOut');
+    noteIn.value = localStorage.getItem('arc-notes') || '# Minhas notas\n\n- Tarefas\n- Ideias';
+
+    function renderMD(src){
+      // mini markdown renderer (bold, italic, inline code, headers, lists)
+      let html = src
+        .replace(/^### (.*)$/gm,'<h3>$1</h3>')
+        .replace(/^## (.*)$/gm,'<h2>$1</h2>')
+        .replace(/^# (.*)$/gm,'<h1>$1</h1>')
+        .replace(/^\- (.*)$/gm,'<li>$1</li>')
+        .replace(/\*\*(.*?)\*\*/g,'<b>$1</b>')
+        .replace(/\_(.*?)\_/g,'<i>$1</i>')
+        .replace(/\`(.*?)\`/g,'<code>$1</code>');
+      html = html.replace(/(<li>.*<\/li>)/gs, '<ul>$1</ul>');
+      noteOut.innerHTML = html;
+    }
+    renderMD(noteIn.value);
+
+    noteIn.addEventListener('input', ()=> renderMD(noteIn.value));
+    w.querySelector('#saveNote').addEventListener('click', ()=>{ localStorage.setItem('arc-notes', noteIn.value); toast('Notas salvas.', 'ok'); });
+    w.querySelector('#clearNote').addEventListener('click', ()=>{ noteIn.value=''; renderMD(''); });
+  },
+
+  about(){
+    const content = `
+      <div class="row" style="align-items:flex-start; gap:16px">
+        <div class="logo" style="width:56px; height:56px"></div>
+        <div>
+          <div style="font-weight:800; font-size:20px">Arcadia OS</div>
+          <div style="color:var(--muted)">Interface Web inspirada em Linux com foco em jogos</div>
+        </div>
+      </div>
+      <p>✔️ Recursos: janelas arrastáveis, tiling, terminal, Game Hub com Snake, loja de pacotes, anotações, tema claro/escuro, atalhos, toasts, busca global.</p>
+      <p>Atalhos: <code>Win</code> abre menu, <code>Ctrl/Win + Enter</code> terminal, <code>Win + G</code> games, <code>Win + T</code> tiling, <code>Win + L</code> tema.</p>
+      <div class="row"><button class="btn" id="star">Dar ⭐</button><button class="btn ghost" id="notif">Notificação teste</button></div>
+    `;
+    const w = makeWindow({title:'Sobre', icon:'ℹ️', content, width:520, height:300, x:540, y:120});
+    w.querySelector('#star').addEventListener('click', ()=> toast('Obrigado pela estrela! ✨','ok'));
+    w.querySelector('#notif').addEventListener('click', ()=> toast('Isto é uma notificação do sistema.','warn', 2500));
+  }
+};
+
+function openApp(name){
+  // if a window with same title exists and está minimizada, restaurar
+  const existing = windows.find(w=> (w.title||'').toLowerCase().includes(name));
+  if(existing){
+    existing.el.style.display='flex'; focusWindow(existing.el);
+    if(tiling) layoutWindows();
+    return;
+  }
+  (APPS[name]||(()=>toast('App não encontrado','err')) )();
+  if(tiling) layoutWindows();
+}
+
+// Start tiles / Dock icons
+startMenu.querySelectorAll('.tile').forEach(t=> t.addEventListener('click', ()=>{ openApp(t.dataset.app); toggleStart(false); }));
+dock.querySelectorAll('.icon').forEach(i=> i.addEventListener('click', ()=> openApp(i.dataset.app)));
+
+// initial welcome
+setTimeout(()=> toast('Bem-vindo ao Arcadia OS! Pressione Win para começar.', 'ok', 4000), 400);
+
+/* ensure responsiveness on resize */
+window.addEventListener('resize', ()=> { if(tiling) layoutWindows(); });
+
+</script>
+</body>
+</html>
